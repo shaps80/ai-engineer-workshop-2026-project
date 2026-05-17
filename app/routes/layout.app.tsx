@@ -13,6 +13,8 @@ import {
 } from "~/services/progressService";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { isTeamAdmin } from "~/services/teamService";
+import { UserRole } from "~/db/schema";
+import { getGamificationSummaryForUser } from "~/services/gamificationService";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const users = getAllUsers();
@@ -20,6 +22,16 @@ export async function loader({ request }: Route.LoaderArgs) {
   const currentUser = currentUserId ? getUserById(currentUserId) : null;
   const devCountry = await getDevCountry(request);
   const countryTierInfo = getCountryTierInfo(devCountry);
+  const gamificationSummary =
+    currentUser?.role === UserRole.Student
+      ? getGamificationSummaryForUser(currentUser.id)
+      : null;
+  const sidebarGamificationSummary = gamificationSummary
+    ? {
+        level: gamificationSummary.level,
+        rank: gamificationSummary.rank,
+      }
+    : null;
 
   const recentCourses = currentUserId
     ? getRecentlyProgressedCourses(currentUserId).map((course) => {
@@ -61,6 +73,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     countryTierInfo,
     countries: COUNTRIES,
     isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+    sidebarGamificationSummary,
   };
 }
 
@@ -73,6 +86,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     countryTierInfo,
     countries,
     isTeamAdmin: userIsTeamAdmin,
+    sidebarGamificationSummary,
   } = loaderData;
 
   return (
@@ -81,6 +95,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        sidebarGamificationSummary={sidebarGamificationSummary}
       />
       <main className="flex-1 overflow-y-auto">
         <Outlet />

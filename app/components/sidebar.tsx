@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { cn } from "~/lib/utils";
 import { UserRole } from "~/db/schema";
 import { UserAvatar } from "~/components/user-avatar";
+import type { GamificationRank } from "~/services/gamificationService";
 import {
   BookOpen,
   LayoutDashboard,
@@ -34,10 +35,16 @@ interface RecentCourse {
   progress: number;
 }
 
+interface SidebarGamificationSummary {
+  level: number;
+  rank: GamificationRank;
+}
+
 interface SidebarProps {
   currentUser: CurrentUser | null;
   recentCourses?: RecentCourse[];
   isTeamAdmin?: boolean;
+  sidebarGamificationSummary?: SidebarGamificationSummary | null;
 }
 
 interface NavItem {
@@ -96,6 +103,7 @@ export function Sidebar({
   currentUser,
   recentCourses = [],
   isTeamAdmin = false,
+  sidebarGamificationSummary = null,
 }: SidebarProps) {
   const currentUserRole = currentUser?.role ?? null;
   const [isDark, setIsDark] = useState(false);
@@ -218,7 +226,10 @@ export function Sidebar({
                 {currentUser.name}
               </div>
               <div className="truncate text-xs capitalize text-sidebar-foreground/50">
-                {currentUser.role}
+                {currentUser.role === UserRole.Student &&
+                sidebarGamificationSummary
+                  ? `Level ${sidebarGamificationSummary.level} · ${sidebarGamificationSummary.rank}`
+                  : currentUser.role}
               </div>
             </div>
             <NavLink
