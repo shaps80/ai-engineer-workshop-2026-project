@@ -24,8 +24,8 @@ For each iteration:
 1. Identify all unblocked `ready-for-agent` AFK issues.
 2. Prefer the earliest dependency-ready issues unless recent commits or issue notes show a higher-priority bugfix or infrastructure task.
 3. Decide which unblocked issues can run in parallel. Parallelize when write scopes are plausibly disjoint or easy to merge. Keep issues sequential when they are likely to edit the same core files or when one issue's design choices materially affect another.
-4. Spawn one visible worker agent per selected issue.
-5. Give each worker only its assigned issue text, the parent PRD if needed, the relevant dependency context, and the rules from `ralph/prompt.md`.
+4. Always spawn one visible worker agent per selected issue. Do not implement a full issue locally in the coordinator thread unless the user explicitly asks for that.
+5. Give each worker a clear starting context: its assigned issue text, the parent PRD if needed, the relevant dependency context, current blocker status, expected write scope, and the rules from `ralph/prompt.md`.
 6. Tell every worker it is not alone in the codebase, must not revert unrelated changes, must edit files directly, and must stay within its assigned issue/write scope.
 7. While workers run, do useful non-overlapping local work, such as reading upcoming issues, checking dependencies, or planning validation.
 8. As workers finish, review each diff yourself before integrating it.
@@ -53,6 +53,8 @@ If all AFK tasks are complete, output:
 ## Rules
 
 - Each worker works on one issue at a time.
+- Each issue should start in its own visible worker agent with clear, issue-specific context.
+- The coordinator owns selection, integration, review, testing, committing, and small integration fixes.
 - The coordinator should prefer parallel worker agents when dependency relationships and write scopes make that safe.
 - Keep each issue as a vertical slice with a UI or externally verifiable result where applicable.
 - Do not run the headless AFK scripts from this app-native workflow.
