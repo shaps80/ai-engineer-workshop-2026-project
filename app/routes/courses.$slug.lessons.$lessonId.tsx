@@ -78,6 +78,11 @@ type FlatLesson = {
   moduleTitle: string;
 };
 
+type RewardFeedback = {
+  xp: number;
+  message: string;
+};
+
 function flattenCourseLessons(course: {
   modules: Array<{
     id: number;
@@ -302,7 +307,11 @@ export async function action({ params, request }: Route.ActionArgs) {
 
   if (intent === "mark-complete") {
     const result = completeLessonForStudent(currentUserId, lessonId);
-    return { success: true, rewardFeedback: result.rewardFeedback };
+    return {
+      success: true,
+      rewardFeedback: result.rewardFeedback,
+      rewardFeedbacks: result.rewardFeedbacks,
+    };
   }
 
   if (intent === "submit-quiz") {
@@ -393,16 +402,21 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
     fetcher.formData?.get("intent") === "mark-complete";
 
   const justCompleted = fetcher.data?.success;
-  const rewardFeedback = fetcher.data?.rewardFeedback ?? null;
+  const rewardFeedbacks: RewardFeedback[] =
+    fetcher.data?.rewardFeedbacks ??
+    (fetcher.data?.rewardFeedback ? [fetcher.data.rewardFeedback] : []);
+  const rewardFeedbackMessage = rewardFeedbacks
+    .map((feedback) => feedback.message)
+    .join("\n");
 
   const isCompleted =
     lessonStatus === LessonProgressStatus.Completed || justCompleted;
 
   useEffect(() => {
-    if (justCompleted && rewardFeedback) {
-      toast.success(rewardFeedback.message);
+    if (justCompleted && rewardFeedbackMessage) {
+      toast.success(rewardFeedbackMessage);
     }
-  }, [justCompleted, rewardFeedback]);
+  }, [justCompleted, rewardFeedbackMessage]);
 
   // Navigate to next lesson after marking complete
   useEffect(() => {
@@ -562,11 +576,14 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
                     <CheckCircle2 className="size-5" />
                     <span className="font-medium">Lesson completed</span>
                   </div>
-                  {rewardFeedback && (
-                    <span className="text-sm font-medium text-green-600">
-                      {rewardFeedback.message}
+                  {rewardFeedbacks.map((feedback) => (
+                    <span
+                      key={feedback.message}
+                      className="text-sm font-medium text-green-600"
+                    >
+                      {feedback.message}
                     </span>
-                  )}
+                  ))}
                   {nextLesson && (
                     <Link
                       to={`/courses/${course.slug}/lessons/${nextLesson.id}`}

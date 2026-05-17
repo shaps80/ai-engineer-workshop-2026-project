@@ -8,11 +8,20 @@ import {
   enrollments,
   LessonProgressStatus,
 } from "~/db/schema";
+import { findEnrollment, markEnrollmentComplete } from "./enrollmentService";
 import {
+  awardCourseCompletionReward,
   awardLessonCompletionReward,
+  COURSE_COMPLETION_FEEDBACK,
+  COURSE_COMPLETION_XP,
   LESSON_COMPLETION_FEEDBACK,
   LESSON_COMPLETION_XP,
 } from "./gamificationService";
+
+type RewardFeedback = {
+  xp: number;
+  message: string;
+};
 
 // ─── Progress Service ───
 // Handles lesson completion tracking and course progress calculation.
@@ -92,20 +101,72 @@ export function completeLessonForStudent(userId: number, lessonId: number) {
   const progress = markLessonComplete(userId, lessonId);
 
   if (wasCompleted) {
-    return { progress, rewardFeedback: null };
+    return { progress, rewardFeedback: null, rewardFeedbacks: [] };
   }
 
   const rewardResult = awardLessonCompletionReward(userId, lessonId);
+  const rewardFeedbacks: RewardFeedback[] = [];
+  if (rewardResult.newlyAwarded) {
+    rewardFeedbacks.push({
+      xp: LESSON_COMPLETION_XP,
+      message: LESSON_COMPLETION_FEEDBACK,
+    });
+  }
+
+  const completedCourseId = completeEnrollmentIfAllLessonsComplete(
+    userId,
+    lessonId
+  );
+  if (completedCourseId !== null) {
+    const courseRewardResult = awardCourseCompletionReward(
+      userId,
+      completedCourseId
+    );
+    if (courseRewardResult.newlyAwarded) {
+      rewardFeedbacks.push({
+        xp: COURSE_COMPLETION_XP,
+        message: COURSE_COMPLETION_FEEDBACK,
+      });
+    }
+  }
 
   return {
     progress,
-    rewardFeedback: rewardResult.newlyAwarded
-      ? {
-          xp: LESSON_COMPLETION_XP,
-          message: LESSON_COMPLETION_FEEDBACK,
-        }
-      : null,
+    rewardFeedback: rewardFeedbacks[0] ?? null,
+    rewardFeedbacks,
   };
+}
+
+function getCourseIdForLesson(lessonId: number) {
+  const row = db
+    .select({ courseId: modules.courseId })
+    .from(lessons)
+    .innerJoin(modules, eq(lessons.moduleId, modules.id))
+    .where(eq(lessons.id, lessonId))
+    .get();
+
+  return row?.courseId ?? null;
+}
+
+function completeEnrollmentIfAllLessonsComplete(
+  userId: number,
+  lessonId: number
+) {
+  const courseId = getCourseIdForLesson(lessonId);
+  if (courseId === null) return null;
+
+  const totalLessons = getTotalLessonCount(courseId);
+  if (totalLessons === 0) return null;
+  if (getCompletedLessonCount(userId, courseId) !== totalLessons) return null;
+
+  const enrollment = findEnrollment(userId, courseId);
+  if (!enrollment) return null;
+
+  if (!enrollment.completedAt) {
+    markEnrollmentComplete(userId, courseId);
+  }
+
+  return courseId;
 }
 
 export function markLessonInProgress(userId: number, lessonId: number) {
