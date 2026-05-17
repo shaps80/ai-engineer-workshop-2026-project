@@ -7,6 +7,11 @@ import {
   quizAttempts,
   quizAnswers,
 } from "~/db/schema";
+import {
+  awardQuizPassReward,
+  QUIZ_PASS_FEEDBACK,
+  QUIZ_PASS_XP,
+} from "./gamificationService";
 import Database from "better-sqlite3";
 
 const rawDb = new Database("data.db");
@@ -32,10 +37,7 @@ function scoreMultipleChoiceQuestions(quizData: any, answers: any): any {
           .all();
         const correctOption = options.find((o) => o.isCorrect === true);
 
-        if (
-          correctOption &&
-          userAnswer.selectedOptionId === correctOption.id
-        ) {
+        if (correctOption && userAnswer.selectedOptionId === correctOption.id) {
           correctCount++;
         }
       }
@@ -118,10 +120,7 @@ export function getScore(quizId: any, answers: any): any {
     const totalQuestions = mcResult.total + tfResult.total;
     const overallScore = totalQuestions > 0 ? totalCorrect / totalQuestions : 0;
 
-    let passed = false;
-    if (overallScore > 0.7) {
-      passed = true;
-    }
+    const passed = overallScore >= quiz.passingScore;
 
     let grade = "F";
     if (overallScore >= 0.9) {
@@ -234,7 +233,7 @@ export function computeResult(
     }
 
     const scoreValue = total > 0 ? correct / total : 0;
-    const passed = scoreValue > 0.7;
+    const passed = scoreValue >= quiz.passingScore;
     const grade = calculateGrade(scoreValue);
 
     const attempt = db
@@ -260,6 +259,10 @@ export function computeResult(
       }
     }
 
+    const rewardResult = passed
+      ? awardQuizPassReward(userId, quizId)
+      : { newlyAwarded: false };
+
     return {
       attemptId: attempt.id,
       score: scoreValue,
@@ -267,6 +270,12 @@ export function computeResult(
       grade,
       totalCorrect: correct,
       totalQuestions: total,
+      rewardFeedback: rewardResult.newlyAwarded
+        ? {
+            xp: QUIZ_PASS_XP,
+            message: QUIZ_PASS_FEEDBACK,
+          }
+        : null,
       questionResults,
     };
   } catch (e) {
@@ -373,7 +382,9 @@ export function renderQuizResults(
       percentage,
       grade,
       passed: passed ? true : false,
-      message: passed ? "Congratulations! You passed!" : "Sorry, you did not pass. Try again!",
+      message: passed
+        ? "Congratulations! You passed!"
+        : "Sorry, you did not pass. Try again!",
     };
 
     if (showAnswers) {

@@ -804,6 +804,7 @@ function QuizSection({
     grade: string;
     totalCorrect: number;
     totalQuestions: number;
+    rewardFeedback: { xp: number; message: string } | null;
     questionResults: Array<{
       questionId: number;
       correct: boolean;
@@ -822,7 +823,9 @@ function QuizSection({
 
   useEffect(() => {
     if (quizResult && !retaking) {
-      if (quizResult.passed) {
+      if (quizResult.rewardFeedback) {
+        toast.success(quizResult.rewardFeedback.message);
+      } else if (quizResult.passed) {
         toast.success(
           `Quiz passed! Score: ${Math.round(quizResult.score * 100)}%`
         );
@@ -869,6 +872,11 @@ function QuizSection({
                   {Math.round(quizResult.score * 100)}%) — Grade:{" "}
                   {quizResult.grade}
                 </p>
+                {quizResult.rewardFeedback && (
+                  <p className="mt-1 text-sm font-medium text-green-700 dark:text-green-400">
+                    {quizResult.rewardFeedback.message}
+                  </p>
+                )}
               </div>
             </div>
           </div>

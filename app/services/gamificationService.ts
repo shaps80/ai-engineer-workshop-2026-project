@@ -4,6 +4,8 @@ import { rewardEvents, RewardEventType } from "~/db/schema";
 
 export const LESSON_COMPLETION_XP = 10;
 export const LESSON_COMPLETION_FEEDBACK = "+10 XP · Lesson complete";
+export const QUIZ_PASS_XP = 25;
+export const QUIZ_PASS_FEEDBACK = "+25 XP · Quiz passed";
 export const XP_PER_LEVEL = 100;
 
 export type GamificationRank =
@@ -77,10 +79,7 @@ export function getGamificationSummaryForUser(
   return summarizeLifetimeXp(Number(result?.totalXp ?? 0));
 }
 
-export function awardLessonCompletionReward(
-  userId: number,
-  lessonId: number
-) {
+export function awardLessonCompletionReward(userId: number, lessonId: number) {
   const reward = db
     .insert(rewardEvents)
     .values({
@@ -110,6 +109,43 @@ export function awardLessonCompletionReward(
             eq(rewardEvents.userId, userId),
             eq(rewardEvents.eventType, RewardEventType.LessonCompleted),
             eq(rewardEvents.referenceId, lessonId)
+          )
+        )
+        .get(),
+    newlyAwarded: reward !== undefined,
+  };
+}
+
+export function awardQuizPassReward(userId: number, quizId: number) {
+  const reward = db
+    .insert(rewardEvents)
+    .values({
+      userId,
+      eventType: RewardEventType.QuizPassed,
+      xpAmount: QUIZ_PASS_XP,
+      referenceId: quizId,
+    })
+    .onConflictDoNothing({
+      target: [
+        rewardEvents.userId,
+        rewardEvents.eventType,
+        rewardEvents.referenceId,
+      ],
+    })
+    .returning()
+    .get();
+
+  return {
+    reward:
+      reward ??
+      db
+        .select()
+        .from(rewardEvents)
+        .where(
+          and(
+            eq(rewardEvents.userId, userId),
+            eq(rewardEvents.eventType, RewardEventType.QuizPassed),
+            eq(rewardEvents.referenceId, quizId)
           )
         )
         .get(),
