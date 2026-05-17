@@ -13,6 +13,17 @@ Before each iteration or selection checkpoint, re-read:
 - `issues/done/*.md`, if present
 - The last 5 git commits
 
+## App State Visibility
+
+The Codex app UI is part of this workflow. The coordinator MUST keep app-visible state up to date so the user has accurate visibility while AFK work is running.
+
+- Maintain an app-visible progress checklist for the current batch or issue set.
+- Update the checklist immediately when a worker starts, when a worker finishes, when coordinator review begins, when tests begin or finish, when an issue is moved to `issues/done/`, and when the slice is committed.
+- Do not leave completed checklist rows marked as pending or in progress after the underlying work has moved on.
+- Keep visible worker agents aligned with real work. Spawn a worker when an issue starts, and close completed workers once their output has been reviewed, integrated, tested, and committed.
+- Before every final report, perform a visibility reconciliation: update the progress checklist, close no-longer-needed worker agents, re-check `git status --short`, re-check open `issues/*.md`, and make sure the final message matches those facts.
+- If the app UI appears stale or cannot be reconciled, say that explicitly and report the authoritative terminal state.
+
 ## Loop
 
 Run until either the requested maximum iteration count is reached or there are no eligible AFK issues left. An iteration may be a batch of dependency-ready issues when they can be worked safely in parallel.
@@ -33,8 +44,9 @@ For each iteration:
 10. Run the relevant tests for each integrated issue, and run `npm run typecheck` before committing.
 11. If an issue is complete, move that issue file to `issues/done/`.
 12. Commit each completed slice separately. The commit message must include key decisions, files changed, and blockers or notes for the next iteration.
-13. Re-read `issues/` and `issues/done/`, then recompute the dependency-ready issue set after each committed slice or completed batch. Include any new eligible issues the user added while work was running.
-14. Continue until the requested maximum iteration count is reached or no eligible issues remain.
+13. Update the app-visible progress checklist and close the issue's completed worker agent after the commit lands.
+14. Re-read `issues/` and `issues/done/`, then recompute the dependency-ready issue set after each committed slice or completed batch. Include any new eligible issues the user added while work was running.
+15. Continue until the requested maximum iteration count is reached or no eligible issues remain.
 
 ## Stop Conditions
 
@@ -61,3 +73,4 @@ If all AFK tasks are complete, output:
 - Do not skip review of worker changes.
 - Do not revert unrelated user changes.
 - Do not leave required dev servers, tests, or worker agents running at the end of the turn.
+- Do not report completion until app-visible progress, worker state, git status, and issue files have been reconciled.
