@@ -1,0 +1,125 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - generic [ref=e4]:
+      - link "Cadence" [ref=e5] [cursor=pointer]:
+        - /url: /
+      - navigation [ref=e6]:
+        - link "Courses" [ref=e7] [cursor=pointer]:
+          - /url: /courses
+        - button "Switch to dark mode" [ref=e8]:
+          - img [ref=e9]
+        - link "Log In" [ref=e11] [cursor=pointer]:
+          - /url: /login
+        - link "Sign Up" [ref=e12] [cursor=pointer]:
+          - /url: /signup
+  - generic [ref=e13]:
+    - heading "Learn to code, at your own pace" [level=1] [ref=e14]:
+      - text: Learn to code,
+      - text: at your own pace
+    - paragraph [ref=e15]: Structured courses built by experienced instructors. Track your progress, take quizzes, and build real-world skills.
+    - link "Browse Courses" [ref=e17] [cursor=pointer]:
+      - /url: /courses
+      - text: Browse Courses
+      - img
+  - generic [ref=e19]:
+    - generic [ref=e20]:
+      - img [ref=e22]
+      - paragraph [ref=e24]: "2"
+      - paragraph [ref=e25]: Available Courses
+    - generic [ref=e26]:
+      - img [ref=e28]
+      - paragraph [ref=e31]: "5"
+      - paragraph [ref=e32]: Categories
+    - generic [ref=e33]:
+      - img [ref=e35]
+      - paragraph [ref=e40]: Self-paced
+      - paragraph [ref=e41]: Learn on your schedule
+  - generic [ref=e42]:
+    - generic [ref=e43]:
+      - generic [ref=e44]:
+        - heading "Featured Courses" [level=2] [ref=e45]
+        - paragraph [ref=e46]: Start learning with our most popular courses
+      - link "View all" [ref=e47] [cursor=pointer]:
+        - /url: /courses
+        - text: View all
+        - img
+    - generic [ref=e48]:
+      - link "Building REST APIs with Node.js Building REST APIs with Node.js Learn to build production-ready REST APIs using Node.js and Express. Covers routing, middleware, authentication, database integration, error handling, testing, and deployment best practices. Marcus Johnson 20 lessons" [ref=e49] [cursor=pointer]:
+        - /url: /courses/building-rest-apis-with-nodejs
+        - generic [ref=e50]:
+          - img "Building REST APIs with Node.js" [ref=e51]
+          - heading "Building REST APIs with Node.js" [level=3] [ref=e53]
+          - paragraph [ref=e55]: Learn to build production-ready REST APIs using Node.js and Express. Covers routing, middleware, authentication, database integration, error handling, testing, and deployment best practices.
+          - generic [ref=e56]:
+            - generic [ref=e57]:
+              - img [ref=e58]
+              - text: Marcus Johnson
+            - generic [ref=e61]:
+              - img [ref=e62]
+              - text: 20 lessons
+      - link "Introduction to TypeScript Introduction to TypeScript Master TypeScript from the ground up. Learn type annotations, interfaces, generics, and advanced patterns that will make your JavaScript code safer and more maintainable. Includes hands-on projects and real-world examples. Sarah Chen 19 lessons" [ref=e64] [cursor=pointer]:
+        - /url: /courses/introduction-to-typescript
+        - generic [ref=e65]:
+          - img "Introduction to TypeScript" [ref=e66]
+          - heading "Introduction to TypeScript" [level=3] [ref=e68]
+          - paragraph [ref=e70]: Master TypeScript from the ground up. Learn type annotations, interfaces, generics, and advanced patterns that will make your JavaScript code safer and more maintainable. Includes hands-on projects and real-world examples.
+          - generic [ref=e71]:
+            - generic [ref=e72]:
+              - img [ref=e73]
+              - text: Sarah Chen
+            - generic [ref=e76]:
+              - img [ref=e77]
+              - text: 19 lessons
+  - contentinfo [ref=e79]:
+    - generic [ref=e80]: Cadence
+  - generic [ref=e81]:
+    - generic [ref=e82]:
+      - generic [ref=e83]: DevUI
+      - button [ref=e85]:
+        - img
+    - generic [ref=e86]:
+      - generic [ref=e87]: Current user
+      - generic [ref=e88]: No user selected
+      - button "Switch user" [ref=e90]:
+        - text: Switch user
+        - img
+      - generic [ref=e91]:
+        - generic [ref=e92]:
+          - img [ref=e93]
+          - text: PPP Country
+        - combobox [ref=e97]:
+          - option "Auto-detect" [selected]
+          - option "Argentina (AR)"
+          - option "Australia (AU)"
+          - option "Bangladesh (BD)"
+          - option "Brazil (BR)"
+          - option "Canada (CA)"
+          - option "Chile (CL)"
+          - option "Colombia (CO)"
+          - option "Czech Republic (CZ)"
+          - option "Egypt (EG)"
+          - option "Ethiopia (ET)"
+          - option "France (FR)"
+          - option "Germany (DE)"
+          - option "India (IN)"
+          - option "Indonesia (ID)"
+          - option "Japan (JP)"
+          - option "Kenya (KE)"
+          - option "Malaysia (MY)"
+          - option "Mexico (MX)"
+          - option "Netherlands (NL)"
+          - option "Nigeria (NG)"
+          - option "Norway (NO)"
+          - option "Pakistan (PK)"
+          - option "Philippines (PH)"
+          - option "Poland (PL)"
+          - option "Singapore (SG)"
+          - option "South Africa (ZA)"
+          - option "Sweden (SE)"
+          - option "Switzerland (CH)"
+          - option "Thailand (TH)"
+          - option "Turkey (TR)"
+          - option "Ukraine (UA)"
+          - option "United Kingdom (GB)"
+          - option "United States (US)"
+          - option "Vietnam (VN)"
