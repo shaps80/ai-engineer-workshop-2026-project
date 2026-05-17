@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 
@@ -68,6 +68,10 @@ describe("progressService", () => {
   beforeEach(() => {
     testDb = createTestDb();
     base = seedBaseData(testDb);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe("markLessonComplete", () => {
@@ -253,6 +257,50 @@ describe("progressService", () => {
         eventType: schema.RewardEventType.LessonCompleted,
         xpAmount: 10,
         referenceId: lessons[0].id,
+      });
+    });
+
+    it("returns current streak status with first-time lesson completion feedback", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-05-04T10:00:00.000Z"));
+
+      testDb
+        .insert(schema.rewardEvents)
+        .values([
+          {
+            userId: base.user.id,
+            eventType: schema.RewardEventType.LessonCompleted,
+            xpAmount: 10,
+            referenceId: 9001,
+            awardedAt: "2026-05-01T10:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            eventType: schema.RewardEventType.QuizPassed,
+            xpAmount: 25,
+            referenceId: 9002,
+            awardedAt: "2026-05-02T10:00:00.000Z",
+          },
+        ])
+        .run();
+      const { lessons } = createModuleWithLessons(
+        base.course.id,
+        "Module 1",
+        1,
+        1
+      );
+
+      const result = completeLessonForStudent(base.user.id, lessons[0].id);
+
+      expect(result.rewardFeedback).toEqual({
+        xp: 10,
+        message: "+10 XP · Lesson complete",
+      });
+      expect(result.streakStatus).toEqual({
+        currentStreak: 3,
+        longestStreak: 3,
+        protected: true,
+        message: "3-day streak · protected",
       });
     });
 

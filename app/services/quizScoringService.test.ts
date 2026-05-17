@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 
@@ -122,6 +122,10 @@ describe("quizScoringService", () => {
     base = seedBaseData(testDb);
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   describe("getScore", () => {
     it("uses the quiz's configured passing score", () => {
       const { quiz, questions } = createQuizFixture({
@@ -211,6 +215,54 @@ describe("quizScoringService", () => {
         eventType: schema.RewardEventType.QuizPassed,
         xpAmount: 25,
         referenceId: quiz.id,
+      });
+    });
+
+    it("returns current streak status with first-time quiz pass feedback", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-08-04T10:00:00.000Z"));
+      testDb
+        .insert(schema.rewardEvents)
+        .values([
+          {
+            userId: base.user.id,
+            eventType: schema.RewardEventType.LessonCompleted,
+            xpAmount: 10,
+            referenceId: 9101,
+            awardedAt: "2026-08-01T10:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            eventType: schema.RewardEventType.QuizPassed,
+            xpAmount: 25,
+            referenceId: 9102,
+            awardedAt: "2026-08-02T10:00:00.000Z",
+          },
+        ])
+        .run();
+      const { quiz, questions } = createQuizFixture({
+        passingScore: 0.75,
+        questionCount: 4,
+      });
+
+      const result = computeResult(
+        base.user.id,
+        quiz.id,
+        answersForCorrectCount(questions, 3)
+      );
+
+      expect(result).toMatchObject({
+        passed: true,
+        rewardFeedback: {
+          xp: 25,
+          message: "+25 XP · Quiz passed",
+        },
+        streakStatus: {
+          currentStreak: 3,
+          longestStreak: 3,
+          protected: true,
+          message: "3-day streak · protected",
+        },
       });
     });
 

@@ -14,9 +14,12 @@ import {
   awardLessonCompletionReward,
   COURSE_COMPLETION_FEEDBACK,
   COURSE_COMPLETION_XP,
+  formatStreakStatus,
+  getGamificationSummaryForUser,
   LESSON_COMPLETION_FEEDBACK,
   LESSON_COMPLETION_XP,
 } from "./gamificationService";
+import type { StreakStatus } from "./gamificationService";
 
 type RewardFeedback = {
   xp: number;
@@ -101,16 +104,23 @@ export function completeLessonForStudent(userId: number, lessonId: number) {
   const progress = markLessonComplete(userId, lessonId);
 
   if (wasCompleted) {
-    return { progress, rewardFeedback: null, rewardFeedbacks: [] };
+    return {
+      progress,
+      rewardFeedback: null,
+      rewardFeedbacks: [],
+      streakStatus: null,
+    };
   }
 
   const rewardResult = awardLessonCompletionReward(userId, lessonId);
   const rewardFeedbacks: RewardFeedback[] = [];
+  let streakStatus: StreakStatus | null = null;
   if (rewardResult.newlyAwarded) {
     rewardFeedbacks.push({
       xp: LESSON_COMPLETION_XP,
       message: LESSON_COMPLETION_FEEDBACK,
     });
+    streakStatus = formatStreakStatus(getGamificationSummaryForUser(userId));
   }
 
   const completedCourseId = completeEnrollmentIfAllLessonsComplete(
@@ -134,6 +144,7 @@ export function completeLessonForStudent(userId: number, lessonId: number) {
     progress,
     rewardFeedback: rewardFeedbacks[0] ?? null,
     rewardFeedbacks,
+    streakStatus,
   };
 }
 

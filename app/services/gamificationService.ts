@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "~/db";
 import { rewardEvents, RewardEventType } from "~/db/schema";
 
@@ -26,7 +26,23 @@ export type GamificationSummary = {
   currentLevelXp: number;
   xpPerLevel: number;
   levelProgressPercent: number;
+  currentStreak: number;
+  longestStreak: number;
+  currentStreakProtected: boolean;
 };
+
+export type StreakStatus = {
+  currentStreak: number;
+  longestStreak: number;
+  protected: boolean;
+  message: string;
+};
+
+const MS_PER_UTC_DAY = 24 * 60 * 60 * 1000;
+const QUALIFYING_STREAK_EVENTS = [
+  RewardEventType.LessonCompleted,
+  RewardEventType.QuizPassed,
+];
 
 function getRankForLevel(level: number): GamificationRank {
   if (level >= 6) return "Master";
@@ -42,7 +58,7 @@ function getRankForLevel(level: number): GamificationRank {
   return ranksByLevel[level] ?? "Starter";
 }
 
-function summarizeLifetimeXp(totalXp: number): GamificationSummary {
+function summarizeLifetimeXp(totalXp: number) {
   const normalizedXp = Math.max(0, totalXp);
   const level = Math.floor(normalizedXp / XP_PER_LEVEL) + 1;
   const currentLevelXp = normalizedXp % XP_PER_LEVEL;
@@ -58,6 +74,131 @@ function summarizeLifetimeXp(totalXp: number): GamificationSummary {
   };
 }
 
+function toUtcDayNumber(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return null;
+
+  return Math.floor(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) /
+      MS_PER_UTC_DAY
+  );
+}
+
+function canUseGraceDay(protectedDays: number[], missedDay: number) {
+  return protectedDays.every((protectedDay) => missedDay - protectedDay >= 7);
+}
+
+function calculateStreakSummary(activityDays: number[], asOf: Date) {
+  const asOfDay = toUtcDayNumber(asOf);
+  if (asOfDay === null) {
+    return {
+      currentStreak: 0,
+      longestStreak: 0,
+      currentStreakProtected: false,
+    };
+  }
+
+  const days = activityDays.filter((day) => day <= asOfDay);
+  if (days.length === 0) {
+    return {
+      currentStreak: 0,
+      longestStreak: 0,
+      currentStreakProtected: false,
+    };
+  }
+
+  let longestStreak = 1;
+  let currentStreak = 1;
+  let currentProtectedDays: number[] = [];
+  let currentStreakProtected = false;
+
+  for (let i = 1; i < days.length; i++) {
+    const previousDay = days[i - 1];
+    const day = days[i];
+    const gap = day - previousDay;
+
+    if (gap === 1) {
+      currentStreak += 1;
+    } else if (gap === 2 && canUseGraceDay(currentProtectedDays, day - 1)) {
+      currentStreak += 1;
+      currentProtectedDays.push(day - 1);
+      currentStreakProtected = true;
+    } else {
+      currentStreak = 1;
+      currentProtectedDays = [];
+      currentStreakProtected = false;
+    }
+
+    longestStreak = Math.max(longestStreak, currentStreak);
+  }
+
+  const lastActivityDay = days[days.length - 1];
+  const daysSinceLastActivity = asOfDay - lastActivityDay;
+
+  if (daysSinceLastActivity <= 1) {
+    return {
+      currentStreak,
+      longestStreak,
+      currentStreakProtected,
+    };
+  }
+
+  if (
+    daysSinceLastActivity === 2 &&
+    canUseGraceDay(currentProtectedDays, lastActivityDay + 1)
+  ) {
+    return {
+      currentStreak,
+      longestStreak,
+      currentStreakProtected: true,
+    };
+  }
+
+  return {
+    currentStreak: 0,
+    longestStreak,
+    currentStreakProtected: false,
+  };
+}
+
+function getQualifyingActivityDaysForUser(userId: number) {
+  const rows = db
+    .select({ awardedAt: rewardEvents.awardedAt })
+    .from(rewardEvents)
+    .where(
+      and(
+        eq(rewardEvents.userId, userId),
+        inArray(rewardEvents.eventType, QUALIFYING_STREAK_EVENTS)
+      )
+    )
+    .orderBy(asc(rewardEvents.awardedAt), asc(rewardEvents.id))
+    .all();
+
+  const activityDays = new Set<number>();
+  for (const row of rows) {
+    const day = toUtcDayNumber(row.awardedAt);
+    if (day !== null) {
+      activityDays.add(day);
+    }
+  }
+
+  return [...activityDays].sort((a, b) => a - b);
+}
+
+export function formatStreakStatus(summary: GamificationSummary): StreakStatus {
+  const streakLabel = `${summary.currentStreak}-day streak`;
+  const message = summary.currentStreakProtected
+    ? `${streakLabel} · protected`
+    : streakLabel;
+
+  return {
+    currentStreak: summary.currentStreak,
+    longestStreak: summary.longestStreak,
+    protected: summary.currentStreakProtected,
+    message,
+  };
+}
+
 export function getRewardEventsForUser(userId: number) {
   return db
     .select()
@@ -68,7 +209,8 @@ export function getRewardEventsForUser(userId: number) {
 }
 
 export function getGamificationSummaryForUser(
-  userId: number
+  userId: number,
+  asOf = new Date()
 ): GamificationSummary {
   const result = db
     .select({
@@ -78,7 +220,10 @@ export function getGamificationSummaryForUser(
     .where(eq(rewardEvents.userId, userId))
     .get();
 
-  return summarizeLifetimeXp(Number(result?.totalXp ?? 0));
+  return {
+    ...summarizeLifetimeXp(Number(result?.totalXp ?? 0)),
+    ...calculateStreakSummary(getQualifyingActivityDaysForUser(userId), asOf),
+  };
 }
 
 export function awardLessonCompletionReward(userId: number, lessonId: number) {

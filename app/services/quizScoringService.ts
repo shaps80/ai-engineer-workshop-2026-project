@@ -9,6 +9,8 @@ import {
 } from "~/db/schema";
 import {
   awardQuizPassReward,
+  formatStreakStatus,
+  getGamificationSummaryForUser,
   QUIZ_PASS_FEEDBACK,
   QUIZ_PASS_XP,
 } from "./gamificationService";
@@ -262,6 +264,9 @@ export function computeResult(
     const rewardResult = passed
       ? awardQuizPassReward(userId, quizId)
       : { newlyAwarded: false };
+    const streakStatus = rewardResult.newlyAwarded
+      ? formatStreakStatus(getGamificationSummaryForUser(userId))
+      : null;
 
     return {
       attemptId: attempt.id,
@@ -276,6 +281,7 @@ export function computeResult(
             message: QUIZ_PASS_FEEDBACK,
           }
         : null,
+      streakStatus,
       questionResults,
     };
   } catch (e) {

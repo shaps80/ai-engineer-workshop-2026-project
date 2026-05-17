@@ -7,7 +7,15 @@ import { getCurrentUserId } from "~/lib/session";
 import { Card, CardContent, CardFooter, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { AlertTriangle, BookOpen, CheckCircle2, GraduationCap, PlayCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Flame,
+  GraduationCap,
+  PlayCircle,
+  ShieldCheck,
+} from "lucide-react";
 import { CourseImage } from "~/components/course-image";
 import { data, isRouteErrorResponse } from "react-router";
 
@@ -107,6 +115,10 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
   const { inProgressCourses, completedCourses, gamificationSummary } =
     loaderData;
   const totalCourses = inProgressCourses.length + completedCourses.length;
+  const currentStreakDayLabel =
+    gamificationSummary.currentStreak === 1 ? "day" : "days";
+  const longestStreakDayLabel =
+    gamificationSummary.longestStreak === 1 ? "day" : "days";
 
   return (
     <div className="mx-auto max-w-7xl p-6 lg:p-8">
@@ -128,8 +140,8 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
             </p>
           </div>
 
-          <div className="w-full lg:max-w-2xl">
-            <div className="grid gap-4 sm:grid-cols-3">
+          <div className="w-full lg:max-w-4xl">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <p className="text-xs font-medium uppercase text-muted-foreground">
                   Level
@@ -157,6 +169,29 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
                   {gamificationSummary.xpToNextLevel} XP
                 </p>
                 <p className="text-sm text-muted-foreground">remaining</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase text-muted-foreground">
+                  Current streak
+                </p>
+                <p className="mt-1 flex items-center gap-2 text-2xl font-semibold">
+                  <Flame className="size-5 text-amber-500" />
+                  {gamificationSummary.currentStreak} {currentStreakDayLabel}
+                </p>
+                {gamificationSummary.currentStreakProtected && (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-600">
+                    <ShieldCheck className="size-3.5" />
+                    Protected
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase text-muted-foreground">
+                  Longest streak
+                </p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {gamificationSummary.longestStreak} {longestStreakDayLabel}
+                </p>
               </div>
             </div>
 

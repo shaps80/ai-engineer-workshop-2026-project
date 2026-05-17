@@ -45,6 +45,7 @@ import {
   XCircle,
   Trophy,
   RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import { cn, formatDuration } from "~/lib/utils";
 import { renderMarkdown } from "~/lib/markdown.server";
@@ -80,6 +81,13 @@ type FlatLesson = {
 
 type RewardFeedback = {
   xp: number;
+  message: string;
+};
+
+type StreakStatus = {
+  currentStreak: number;
+  longestStreak: number;
+  protected: boolean;
   message: string;
 };
 
@@ -311,6 +319,7 @@ export async function action({ params, request }: Route.ActionArgs) {
       success: true,
       rewardFeedback: result.rewardFeedback,
       rewardFeedbacks: result.rewardFeedbacks,
+      streakStatus: result.streakStatus,
     };
   }
 
@@ -408,15 +417,23 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
   const rewardFeedbackMessage = rewardFeedbacks
     .map((feedback) => feedback.message)
     .join("\n");
+  const lessonStreakStatus: StreakStatus | null =
+    fetcher.data?.streakStatus ?? null;
+  const completionFeedbackMessage = [
+    rewardFeedbackMessage,
+    lessonStreakStatus?.message,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const isCompleted =
     lessonStatus === LessonProgressStatus.Completed || justCompleted;
 
   useEffect(() => {
-    if (justCompleted && rewardFeedbackMessage) {
-      toast.success(rewardFeedbackMessage);
+    if (justCompleted && completionFeedbackMessage) {
+      toast.success(completionFeedbackMessage);
     }
-  }, [justCompleted, rewardFeedbackMessage]);
+  }, [justCompleted, completionFeedbackMessage]);
 
   // Navigate to next lesson after marking complete
   useEffect(() => {
@@ -584,6 +601,14 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
                       {feedback.message}
                     </span>
                   ))}
+                  {lessonStreakStatus && (
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-amber-600">
+                      {lessonStreakStatus.protected && (
+                        <ShieldCheck className="size-4" />
+                      )}
+                      {lessonStreakStatus.message}
+                    </span>
+                  )}
                   {nextLesson && (
                     <Link
                       to={`/courses/${course.slug}/lessons/${nextLesson.id}`}
@@ -822,6 +847,7 @@ function QuizSection({
     totalCorrect: number;
     totalQuestions: number;
     rewardFeedback: { xp: number; message: string } | null;
+    streakStatus: StreakStatus | null;
     questionResults: Array<{
       questionId: number;
       correct: boolean;
@@ -841,7 +867,11 @@ function QuizSection({
   useEffect(() => {
     if (quizResult && !retaking) {
       if (quizResult.rewardFeedback) {
-        toast.success(quizResult.rewardFeedback.message);
+        toast.success(
+          [quizResult.rewardFeedback.message, quizResult.streakStatus?.message]
+            .filter(Boolean)
+            .join("\n")
+        );
       } else if (quizResult.passed) {
         toast.success(
           `Quiz passed! Score: ${Math.round(quizResult.score * 100)}%`
@@ -892,6 +922,14 @@ function QuizSection({
                 {quizResult.rewardFeedback && (
                   <p className="mt-1 text-sm font-medium text-green-700 dark:text-green-400">
                     {quizResult.rewardFeedback.message}
+                  </p>
+                )}
+                {quizResult.streakStatus && (
+                  <p className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-amber-700 dark:text-amber-400">
+                    {quizResult.streakStatus.protected && (
+                      <ShieldCheck className="size-4" />
+                    )}
+                    {quizResult.streakStatus.message}
                   </p>
                 )}
               </div>
