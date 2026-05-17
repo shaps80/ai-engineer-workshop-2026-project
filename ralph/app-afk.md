@@ -6,7 +6,7 @@ Use `ralph/prompt.md` as the single-task worker contract. Do not run `codex exec
 
 ## Inputs
 
-Before each iteration, read:
+Before each iteration or selection checkpoint, re-read:
 
 - `ralph/prompt.md`
 - `issues/*.md`
@@ -15,22 +15,26 @@ Before each iteration, read:
 
 ## Loop
 
-Run up to the number of AFK iterations requested by the user. One iteration means one issue.
+Run until either the requested maximum iteration count is reached or there are no eligible AFK issues left. An iteration may be a batch of dependency-ready issues when they can be worked safely in parallel.
+
+If the user adds or edits files in `issues/` while work is running, pick those changes up at the next selection checkpoint. Newly added issues are eligible automatically when they are `ready-for-agent`, AFK, and unblocked by already-incomplete issues.
 
 For each iteration:
 
-1. Pick exactly one unblocked `ready-for-agent` AFK issue.
-2. Prefer the earliest dependency-ready issue unless recent commits or issue notes show a higher-priority bugfix or infrastructure task.
-3. Spawn a visible worker agent to implement that one issue.
-4. Give the worker the relevant issue text, the parent PRD if needed, and the rules from `ralph/prompt.md`.
-5. Tell the worker it is not alone in the codebase, must not revert unrelated changes, and must edit files directly.
-6. While the worker runs, do useful non-overlapping local work, such as reading the issue, checking dependencies, or planning validation.
-7. When the worker finishes, review the diff yourself.
-8. Run the relevant tests and `npm run typecheck`.
-9. Fix small integration issues locally if needed.
-10. If the issue is complete, move the issue file to `issues/done/`.
-11. Commit the completed slice. The commit message must include key decisions, files changed, and blockers or notes for the next iteration.
-12. Continue to the next iteration only after the current issue is committed and moved to `issues/done/`.
+1. Identify all unblocked `ready-for-agent` AFK issues.
+2. Prefer the earliest dependency-ready issues unless recent commits or issue notes show a higher-priority bugfix or infrastructure task.
+3. Decide which unblocked issues can run in parallel. Parallelize when write scopes are plausibly disjoint or easy to merge. Keep issues sequential when they are likely to edit the same core files or when one issue's design choices materially affect another.
+4. Spawn one visible worker agent per selected issue.
+5. Give each worker only its assigned issue text, the parent PRD if needed, the relevant dependency context, and the rules from `ralph/prompt.md`.
+6. Tell every worker it is not alone in the codebase, must not revert unrelated changes, must edit files directly, and must stay within its assigned issue/write scope.
+7. While workers run, do useful non-overlapping local work, such as reading upcoming issues, checking dependencies, or planning validation.
+8. As workers finish, review each diff yourself before integrating it.
+9. Integrate completed worker changes one issue at a time. Resolve small merge or integration issues locally when needed.
+10. Run the relevant tests for each integrated issue, and run `npm run typecheck` before committing.
+11. If an issue is complete, move that issue file to `issues/done/`.
+12. Commit each completed slice separately. The commit message must include key decisions, files changed, and blockers or notes for the next iteration.
+13. Re-read `issues/` and `issues/done/`, then recompute the dependency-ready issue set after each committed slice or completed batch. Include any new eligible issues the user added while work was running.
+14. Continue until the requested maximum iteration count is reached or no eligible issues remain.
 
 ## Stop Conditions
 
@@ -48,7 +52,8 @@ If all AFK tasks are complete, output:
 
 ## Rules
 
-- Work on one issue at a time.
+- Each worker works on one issue at a time.
+- The coordinator should prefer parallel worker agents when dependency relationships and write scopes make that safe.
 - Keep each issue as a vertical slice with a UI or externally verifiable result where applicable.
 - Do not run the headless AFK scripts from this app-native workflow.
 - Do not skip review of worker changes.
