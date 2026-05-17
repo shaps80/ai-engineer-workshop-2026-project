@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { Route } from "./+types/dashboard";
 import { getUserEnrolledCourses } from "~/services/enrollmentService";
 import { calculateProgress, getCompletedLessonCount, getTotalLessonCount, getNextIncompleteLesson } from "~/services/progressService";
+import { getGamificationSummaryForUser } from "~/services/gamificationService";
 import { getCurrentUserId } from "~/lib/session";
 import { Card, CardContent, CardFooter, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
@@ -27,6 +28,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   }
 
   const enrolledCourses = getUserEnrolledCourses(currentUserId);
+  const gamificationSummary = getGamificationSummaryForUser(currentUserId);
 
   const coursesWithProgress = enrolledCourses.map((enrollment) => {
     const progress = calculateProgress(
@@ -59,7 +61,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const completedCourses = coursesWithProgress.filter((c) => c.isCompleted);
   const inProgressCourses = coursesWithProgress.filter((c) => !c.isCompleted);
 
-  return { inProgressCourses, completedCourses };
+  return { inProgressCourses, completedCourses, gamificationSummary };
 }
 
 function DashboardCardSkeleton() {
@@ -102,7 +104,8 @@ export function HydrateFallback() {
 }
 
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
-  const { inProgressCourses, completedCourses } = loaderData;
+  const { inProgressCourses, completedCourses, gamificationSummary } =
+    loaderData;
   const totalCourses = inProgressCourses.length + completedCourses.length;
 
   return (
@@ -116,11 +119,69 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
         <span className="text-foreground">Dashboard</span>
       </nav>
 
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold">My Dashboard</h1>
-        <p className="mt-1 text-muted-foreground">
-          Track your learning progress
-        </p>
+      <div className="mb-8 border-b pb-6">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">My Dashboard</h1>
+            <p className="mt-1 text-muted-foreground">
+              Track your learning progress
+            </p>
+          </div>
+
+          <div className="w-full lg:max-w-2xl">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <p className="text-xs font-medium uppercase text-muted-foreground">
+                  Level
+                </p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {gamificationSummary.level}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {gamificationSummary.rank}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase text-muted-foreground">
+                  Lifetime XP
+                </p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {gamificationSummary.totalXp}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase text-muted-foreground">
+                  Next Level
+                </p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {gamificationSummary.xpToNextLevel} XP
+                </p>
+                <p className="text-sm text-muted-foreground">remaining</p>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Level progress</span>
+                <span className="font-medium">
+                  {gamificationSummary.currentLevelXp} /{" "}
+                  {gamificationSummary.xpPerLevel} XP
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-muted"
+                aria-label={`Level ${gamificationSummary.level} progress: ${gamificationSummary.currentLevelXp} of ${gamificationSummary.xpPerLevel} XP`}
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{
+                    width: `${gamificationSummary.levelProgressPercent}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {totalCourses === 0 ? (
