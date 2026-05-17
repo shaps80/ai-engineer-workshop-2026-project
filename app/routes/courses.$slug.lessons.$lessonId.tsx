@@ -13,7 +13,7 @@ import { isUserEnrolled } from "~/services/enrollmentService";
 import {
   getLessonProgress,
   getLessonProgressForCourse,
-  markLessonComplete,
+  completeLessonForStudent,
   markLessonInProgress,
 } from "~/services/progressService";
 import {
@@ -301,8 +301,8 @@ export async function action({ params, request }: Route.ActionArgs) {
   const intent = formData.get("intent");
 
   if (intent === "mark-complete") {
-    markLessonComplete(currentUserId, lessonId);
-    return { success: true };
+    const result = completeLessonForStudent(currentUserId, lessonId);
+    return { success: true, rewardFeedback: result.rewardFeedback };
   }
 
   if (intent === "submit-quiz") {
@@ -393,9 +393,16 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
     fetcher.formData?.get("intent") === "mark-complete";
 
   const justCompleted = fetcher.data?.success;
+  const rewardFeedback = fetcher.data?.rewardFeedback ?? null;
 
   const isCompleted =
     lessonStatus === LessonProgressStatus.Completed || justCompleted;
+
+  useEffect(() => {
+    if (justCompleted && rewardFeedback) {
+      toast.success(rewardFeedback.message);
+    }
+  }, [justCompleted, rewardFeedback]);
 
   // Navigate to next lesson after marking complete
   useEffect(() => {
@@ -555,6 +562,11 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
                     <CheckCircle2 className="size-5" />
                     <span className="font-medium">Lesson completed</span>
                   </div>
+                  {rewardFeedback && (
+                    <span className="text-sm font-medium text-green-600">
+                      {rewardFeedback.message}
+                    </span>
+                  )}
                   {nextLesson && (
                     <Link
                       to={`/courses/${course.slug}/lessons/${nextLesson.id}`}

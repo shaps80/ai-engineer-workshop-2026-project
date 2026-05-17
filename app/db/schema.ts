@@ -1,4 +1,11 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export enum UserRole {
   Student = "student",
@@ -26,6 +33,12 @@ export enum QuestionType {
 export enum TeamMemberRole {
   Admin = "admin",
   Member = "member",
+}
+
+export enum RewardEventType {
+  LessonCompleted = "lesson_completed",
+  QuizPassed = "quiz_passed",
+  CourseCompleted = "course_completed",
 }
 
 // ─── Tables ───
@@ -183,6 +196,33 @@ export const quizAnswers = sqliteTable("quiz_answers", {
     .notNull()
     .references(() => quizOptions.id),
 });
+
+export const rewardEvents = sqliteTable(
+  "reward_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    eventType: text("event_type").notNull().$type<RewardEventType>(),
+    xpAmount: integer("xp_amount").notNull(),
+    referenceId: integer("reference_id").notNull(),
+    awardedAt: text("awarded_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    uniqueIndex("reward_events_identity_unique").on(
+      table.userId,
+      table.eventType,
+      table.referenceId
+    ),
+    index("reward_events_user_awarded_at_idx").on(
+      table.userId,
+      table.awardedAt
+    ),
+  ]
+);
 
 export const purchases = sqliteTable("purchases", {
   id: integer("id").primaryKey({ autoIncrement: true }),

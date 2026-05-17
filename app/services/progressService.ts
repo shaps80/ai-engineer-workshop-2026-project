@@ -8,6 +8,11 @@ import {
   enrollments,
   LessonProgressStatus,
 } from "~/db/schema";
+import {
+  awardLessonCompletionReward,
+  LESSON_COMPLETION_FEEDBACK,
+  LESSON_COMPLETION_XP,
+} from "./gamificationService";
 
 // ─── Progress Service ───
 // Handles lesson completion tracking and course progress calculation.
@@ -80,6 +85,27 @@ export function markLessonComplete(userId: number, lessonId: number) {
     })
     .returning()
     .get();
+}
+
+export function completeLessonForStudent(userId: number, lessonId: number) {
+  const wasCompleted = isLessonCompleted(userId, lessonId);
+  const progress = markLessonComplete(userId, lessonId);
+
+  if (wasCompleted) {
+    return { progress, rewardFeedback: null };
+  }
+
+  const rewardResult = awardLessonCompletionReward(userId, lessonId);
+
+  return {
+    progress,
+    rewardFeedback: rewardResult.newlyAwarded
+      ? {
+          xp: LESSON_COMPLETION_XP,
+          message: LESSON_COMPLETION_FEEDBACK,
+        }
+      : null,
+  };
 }
 
 export function markLessonInProgress(userId: number, lessonId: number) {

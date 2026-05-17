@@ -16,6 +16,7 @@ import {
   getLessonProgress,
   getLessonProgressForCourse,
   markLessonComplete,
+  completeLessonForStudent,
   markLessonInProgress,
   resetLessonProgress,
   calculateProgress,
@@ -24,6 +25,7 @@ import {
   isLessonCompleted,
   getNextIncompleteLesson,
 } from "./progressService";
+import { getRewardEventsForUser } from "./gamificationService";
 
 // Helper to create a module with lessons in the test db
 function createModuleWithLessons(
@@ -98,6 +100,52 @@ describe("progressService", () => {
       const progress = markLessonComplete(base.user.id, lessons[0].id);
 
       expect(progress.status).toBe(schema.LessonProgressStatus.Completed);
+    });
+  });
+
+  describe("completeLessonForStudent", () => {
+    it("creates a first-time lesson completion reward and feedback", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      const result = completeLessonForStudent(base.user.id, lessons[0].id);
+
+      expect(result.progress.status).toBe(schema.LessonProgressStatus.Completed);
+      expect(result.rewardFeedback).toEqual({
+        xp: 10,
+        message: "+10 XP · Lesson complete",
+      });
+
+      const rewards = getRewardEventsForUser(base.user.id);
+      expect(rewards).toHaveLength(1);
+      expect(rewards[0]).toMatchObject({
+        userId: base.user.id,
+        eventType: schema.RewardEventType.LessonCompleted,
+        xpAmount: 10,
+        referenceId: lessons[0].id,
+      });
+    });
+
+    it("does not duplicate a lesson completion reward or feedback", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      completeLessonForStudent(base.user.id, lessons[0].id);
+      const result = completeLessonForStudent(base.user.id, lessons[0].id);
+
+      expect(result.progress.status).toBe(schema.LessonProgressStatus.Completed);
+      expect(result.rewardFeedback).toBeNull();
+      expect(getRewardEventsForUser(base.user.id)).toHaveLength(1);
+    });
+
+    it("keeps lesson rewards as lifetime records after progress reset", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      completeLessonForStudent(base.user.id, lessons[0].id);
+      resetLessonProgress(base.user.id, lessons[0].id);
+      const result = completeLessonForStudent(base.user.id, lessons[0].id);
+
+      expect(result.progress.status).toBe(schema.LessonProgressStatus.Completed);
+      expect(result.rewardFeedback).toBeNull();
+      expect(getRewardEventsForUser(base.user.id)).toHaveLength(1);
     });
   });
 
