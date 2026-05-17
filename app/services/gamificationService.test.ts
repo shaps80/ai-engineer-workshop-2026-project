@@ -11,7 +11,11 @@ vi.mock("~/db", () => ({
   },
 }));
 
-import { getGamificationSummaryForUser } from "./gamificationService";
+import {
+  backfillHistoricalRewardEvents,
+  getGamificationSummaryForUser,
+  getRewardEventsForUser,
+} from "./gamificationService";
 
 function addReward({
   userId,
@@ -34,6 +38,47 @@ function addReward({
       xpAmount,
       referenceId,
       awardedAt,
+    })
+    .returning()
+    .get();
+}
+
+function createModuleWithLessons(lessonCount: number) {
+  const mod = testDb
+    .insert(schema.modules)
+    .values({
+      courseId: base.course.id,
+      title: "Backfill Module",
+      position: 1,
+    })
+    .returning()
+    .get();
+
+  const createdLessons = [];
+  for (let index = 0; index < lessonCount; index++) {
+    createdLessons.push(
+      testDb
+        .insert(schema.lessons)
+        .values({
+          moduleId: mod.id,
+          title: `Backfill Lesson ${index + 1}`,
+          position: index + 1,
+        })
+        .returning()
+        .get()
+    );
+  }
+
+  return { module: mod, lessons: createdLessons };
+}
+
+function createQuiz(lessonId: number) {
+  return testDb
+    .insert(schema.quizzes)
+    .values({
+      lessonId,
+      title: "Historical Quiz",
+      passingScore: 0.8,
     })
     .returning()
     .get();
@@ -354,6 +399,238 @@ describe("gamificationService", () => {
           new Date("2026-07-06T12:00:00.000Z")
         )
       ).toMatchObject({
+        currentStreak: 0,
+        longestStreak: 2,
+        currentStreakProtected: false,
+      });
+    });
+  });
+
+  describe("backfillHistoricalRewardEvents", () => {
+    it("backfills historical lesson, quiz, and course rewards into the dashboard summary", () => {
+      const { lessons } = createModuleWithLessons(3);
+      const quiz = createQuiz(lessons[0].id);
+
+      testDb
+        .insert(schema.enrollments)
+        .values({
+          userId: base.user.id,
+          courseId: base.course.id,
+          enrolledAt: "2026-01-01T08:00:00.000Z",
+          completedAt: "2026-01-04T12:00:00.000Z",
+        })
+        .run();
+      testDb
+        .insert(schema.lessonProgress)
+        .values([
+          {
+            userId: base.user.id,
+            lessonId: lessons[0].id,
+            status: schema.LessonProgressStatus.Completed,
+            completedAt: "2026-01-01T10:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            lessonId: lessons[1].id,
+            status: schema.LessonProgressStatus.Completed,
+            completedAt: "2026-01-03T10:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            lessonId: lessons[2].id,
+            status: schema.LessonProgressStatus.Completed,
+            completedAt: "2026-01-04T10:00:00.000Z",
+          },
+        ])
+        .run();
+      testDb
+        .insert(schema.quizAttempts)
+        .values([
+          {
+            userId: base.user.id,
+            quizId: quiz.id,
+            score: 0.6,
+            passed: false,
+            attemptedAt: "2026-01-02T09:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            quizId: quiz.id,
+            score: 0.8,
+            passed: true,
+            attemptedAt: "2026-01-02T11:00:00.000Z",
+          },
+        ])
+        .run();
+
+      expect(backfillHistoricalRewardEvents()).toEqual({
+        lessonRewardsCreated: 3,
+        quizRewardsCreated: 1,
+        courseRewardsCreated: 1,
+        totalRewardsCreated: 5,
+      });
+
+      const rewards = getRewardEventsForUser(base.user.id);
+      expect(rewards).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            eventType: schema.RewardEventType.LessonCompleted,
+            xpAmount: 10,
+            referenceId: lessons[0].id,
+            awardedAt: "2026-01-01T10:00:00.000Z",
+          }),
+          expect.objectContaining({
+            eventType: schema.RewardEventType.QuizPassed,
+            xpAmount: 25,
+            referenceId: quiz.id,
+            awardedAt: "2026-01-02T11:00:00.000Z",
+          }),
+          expect.objectContaining({
+            eventType: schema.RewardEventType.CourseCompleted,
+            xpAmount: 50,
+            referenceId: base.course.id,
+            awardedAt: "2026-01-04T12:00:00.000Z",
+          }),
+        ])
+      );
+      expect(
+        getGamificationSummaryForUser(
+          base.user.id,
+          new Date("2026-01-05T12:00:00.000Z")
+        )
+      ).toMatchObject({
+        totalXp: 105,
+        level: 2,
+        xpToNextLevel: 95,
+        currentStreak: 4,
+        longestStreak: 4,
+      });
+    });
+
+    it("does not create duplicate rewards when run more than once", () => {
+      const { lessons } = createModuleWithLessons(1);
+      const quiz = createQuiz(lessons[0].id);
+
+      testDb
+        .insert(schema.enrollments)
+        .values({
+          userId: base.user.id,
+          courseId: base.course.id,
+          enrolledAt: "2026-02-01T08:00:00.000Z",
+          completedAt: "2026-02-02T12:00:00.000Z",
+        })
+        .run();
+      testDb
+        .insert(schema.lessonProgress)
+        .values({
+          userId: base.user.id,
+          lessonId: lessons[0].id,
+          status: schema.LessonProgressStatus.Completed,
+          completedAt: "2026-02-01T10:00:00.000Z",
+        })
+        .run();
+      testDb
+        .insert(schema.quizAttempts)
+        .values({
+          userId: base.user.id,
+          quizId: quiz.id,
+          score: 1,
+          passed: true,
+          attemptedAt: "2026-02-02T10:00:00.000Z",
+        })
+        .run();
+
+      expect(backfillHistoricalRewardEvents()).toEqual({
+        lessonRewardsCreated: 1,
+        quizRewardsCreated: 1,
+        courseRewardsCreated: 1,
+        totalRewardsCreated: 3,
+      });
+      expect(backfillHistoricalRewardEvents()).toEqual({
+        lessonRewardsCreated: 0,
+        quizRewardsCreated: 0,
+        courseRewardsCreated: 0,
+        totalRewardsCreated: 0,
+      });
+      expect(getRewardEventsForUser(base.user.id)).toHaveLength(3);
+    });
+
+    it("uses the earliest known timestamp for duplicate historical lesson progress rows", () => {
+      const { lessons } = createModuleWithLessons(1);
+
+      testDb
+        .insert(schema.lessonProgress)
+        .values([
+          {
+            userId: base.user.id,
+            lessonId: lessons[0].id,
+            status: schema.LessonProgressStatus.Completed,
+            completedAt: "2026-04-03T10:00:00.000Z",
+          },
+          {
+            userId: base.user.id,
+            lessonId: lessons[0].id,
+            status: schema.LessonProgressStatus.Completed,
+            completedAt: "2026-04-01T10:00:00.000Z",
+          },
+        ])
+        .run();
+
+      expect(backfillHistoricalRewardEvents()).toMatchObject({
+        lessonRewardsCreated: 1,
+      });
+
+      expect(getRewardEventsForUser(base.user.id)).toEqual([
+        expect.objectContaining({
+          eventType: schema.RewardEventType.LessonCompleted,
+          referenceId: lessons[0].id,
+          awardedAt: "2026-04-01T10:00:00.000Z",
+        }),
+      ]);
+    });
+
+    it("uses stale historical activity for longest streak without inventing a current streak", () => {
+      const { lessons } = createModuleWithLessons(1);
+      const quiz = createQuiz(lessons[0].id);
+
+      testDb
+        .insert(schema.enrollments)
+        .values({
+          userId: base.user.id,
+          courseId: base.course.id,
+          enrolledAt: "2026-03-01T08:00:00.000Z",
+          completedAt: "2026-03-02T12:00:00.000Z",
+        })
+        .run();
+      testDb
+        .insert(schema.lessonProgress)
+        .values({
+          userId: base.user.id,
+          lessonId: lessons[0].id,
+          status: schema.LessonProgressStatus.Completed,
+          completedAt: "2026-03-01T10:00:00.000Z",
+        })
+        .run();
+      testDb
+        .insert(schema.quizAttempts)
+        .values({
+          userId: base.user.id,
+          quizId: quiz.id,
+          score: 0.8,
+          passed: true,
+          attemptedAt: "2026-03-02T10:00:00.000Z",
+        })
+        .run();
+
+      backfillHistoricalRewardEvents();
+
+      expect(
+        getGamificationSummaryForUser(
+          base.user.id,
+          new Date("2026-03-15T12:00:00.000Z")
+        )
+      ).toMatchObject({
+        totalXp: 85,
         currentStreak: 0,
         longestStreak: 2,
         currentStreakProtected: false,

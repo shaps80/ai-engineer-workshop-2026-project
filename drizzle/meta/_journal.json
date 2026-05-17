@@ -29,6 +29,13 @@
       "when": 1778981778194,
       "tag": "0003_curved_killraven",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1778992000000,
+      "tag": "0004_existing_progress_reward_backfill",
+      "breakpoints": true
     }
   ]
 }

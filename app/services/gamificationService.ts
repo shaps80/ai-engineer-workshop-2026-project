@@ -1,6 +1,15 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "~/db";
-import { rewardEvents, RewardEventType } from "~/db/schema";
+import {
+  lessonProgress,
+  quizAttempts,
+  enrollments,
+  rewardEvents,
+  users,
+  LessonProgressStatus,
+  RewardEventType,
+  UserRole,
+} from "~/db/schema";
 
 export const LESSON_COMPLETION_XP = 10;
 export const LESSON_COMPLETION_FEEDBACK = "+10 XP · Lesson complete";
@@ -38,11 +47,19 @@ export type StreakStatus = {
   message: string;
 };
 
+export type HistoricalRewardBackfillResult = {
+  lessonRewardsCreated: number;
+  quizRewardsCreated: number;
+  courseRewardsCreated: number;
+  totalRewardsCreated: number;
+};
+
 const MS_PER_UTC_DAY = 24 * 60 * 60 * 1000;
 const QUALIFYING_STREAK_EVENTS = [
   RewardEventType.LessonCompleted,
   RewardEventType.QuizPassed,
 ];
+const UNKNOWN_HISTORICAL_REWARD_TIMESTAMP = "1970-01-01T00:00:00.000Z";
 
 function getRankForLevel(level: number): GamificationRank {
   if (level >= 6) return "Master";
@@ -223,6 +240,86 @@ export function getGamificationSummaryForUser(
   return {
     ...summarizeLifetimeXp(Number(result?.totalXp ?? 0)),
     ...calculateStreakSummary(getQualifyingActivityDaysForUser(userId), asOf),
+  };
+}
+
+export function backfillHistoricalRewardEvents(): HistoricalRewardBackfillResult {
+  const lessonResult = db.run(sql`
+    insert or ignore into reward_events (
+      user_id,
+      event_type,
+      xp_amount,
+      reference_id,
+      awarded_at
+    )
+    select
+      ${lessonProgress.userId},
+      ${RewardEventType.LessonCompleted},
+      ${LESSON_COMPLETION_XP},
+      ${lessonProgress.lessonId},
+      coalesce(
+        min(${lessonProgress.completedAt}),
+        ${UNKNOWN_HISTORICAL_REWARD_TIMESTAMP}
+      )
+    from ${lessonProgress}
+    inner join ${users} on ${users.id} = ${lessonProgress.userId}
+    where ${users.role} = ${UserRole.Student}
+      and ${lessonProgress.status} = ${LessonProgressStatus.Completed}
+    group by ${lessonProgress.userId}, ${lessonProgress.lessonId}
+  `);
+
+  const quizResult = db.run(sql`
+    insert or ignore into reward_events (
+      user_id,
+      event_type,
+      xp_amount,
+      reference_id,
+      awarded_at
+    )
+    select
+      ${quizAttempts.userId},
+      ${RewardEventType.QuizPassed},
+      ${QUIZ_PASS_XP},
+      ${quizAttempts.quizId},
+      min(${quizAttempts.attemptedAt})
+    from ${quizAttempts}
+    inner join ${users} on ${users.id} = ${quizAttempts.userId}
+    where ${users.role} = ${UserRole.Student}
+      and ${quizAttempts.passed} = 1
+    group by ${quizAttempts.userId}, ${quizAttempts.quizId}
+  `);
+
+  const courseResult = db.run(sql`
+    insert or ignore into reward_events (
+      user_id,
+      event_type,
+      xp_amount,
+      reference_id,
+      awarded_at
+    )
+    select
+      ${enrollments.userId},
+      ${RewardEventType.CourseCompleted},
+      ${COURSE_COMPLETION_XP},
+      ${enrollments.courseId},
+      min(${enrollments.completedAt})
+    from ${enrollments}
+    inner join ${users} on ${users.id} = ${enrollments.userId}
+    where ${users.role} = ${UserRole.Student}
+      and ${enrollments.completedAt} is not null
+    group by ${enrollments.userId}, ${enrollments.courseId}
+  `);
+
+  const lessonRewardsCreated = lessonResult.changes;
+  const quizRewardsCreated = quizResult.changes;
+  const courseRewardsCreated = courseResult.changes;
+
+  return {
+    lessonRewardsCreated,
+    quizRewardsCreated,
+    courseRewardsCreated,
+    totalRewardsCreated:
+      lessonRewardsCreated + quizRewardsCreated + courseRewardsCreated,
   };
 }
 
